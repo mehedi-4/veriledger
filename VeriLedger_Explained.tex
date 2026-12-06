@@ -1,0 +1,649 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.2cm,top=2.5cm,bottom=2.5cm]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{xcolor}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{colortbl}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit}
+\usepackage{listings}
+\usepackage{fancyhdr}
+\usepackage{parskip}
+\usepackage[colorlinks=true,linkcolor=CobaltAccent,urlcolor=CobaltAccent]{hyperref}
+
+% Palette matching VeriLedger
+\definecolor{ForestSlate}{HTML}{142925}
+\definecolor{CobaltAccent}{HTML}{164A8A}
+\definecolor{BonePaper}{HTML}{F7F6F2}
+\definecolor{SoftTint}{HTML}{FAF9F5}
+\definecolor{Hairline}{HTML}{DCD9D0}
+\definecolor{ValidGreen}{HTML}{0F6B43}
+\definecolor{ValidBg}{HTML}{EAF6F0}
+\definecolor{WarnAmber}{HTML}{9A5B0B}
+\definecolor{WarnBg}{HTML}{FDF5E7}
+\definecolor{DangerRed}{HTML}{B42318}
+\definecolor{DangerBg}{HTML}{FEF1F0}
+\definecolor{MutedInk}{HTML}{4A524F}
+\definecolor{CodeBg}{HTML}{F3F1EA}
+
+% Page headers & footers
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small\textcolor{MutedInk}{\textbf{VeriLedger} — Beginner's Guide, Security \& Math}}
+\rhead{\small\textcolor{MutedInk}{Decentralized Certificate Verification}}
+\cfoot{\small\textcolor{MutedInk}{Page \thepage}}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+% Code listing style
+\lstset{
+  backgroundcolor=\color{CodeBg},
+  basicstyle=\ttfamily\footnotesize,
+  breaklines=true,
+  breakatwhitespace=true,
+  frame=single,
+  rulecolor=\color{Hairline},
+  frameround=tttt,
+  xleftmargin=6pt,
+  xrightmargin=6pt,
+  aboveskip=8pt,
+  belowskip=8pt,
+  keywordstyle=\bfseries\color{CobaltAccent},
+  commentstyle=\itshape\color{MutedInk},
+  stringstyle=\color{ValidGreen},
+  showstringspaces=false
+}
+
+% Clean callout box macro using TikZ
+\newenvironment{calloutbox}[3][SoftTint]{%
+  \par\vspace{4pt}%
+  \noindent\begin{tikzpicture}
+    \node[
+      draw=#2,
+      fill=#1,
+      line width=0.8pt,
+      rounded corners=4pt,
+      inner sep=10pt,
+      text width=\dimexpr\textwidth-22pt\relax,
+      align=left
+    ] (boxnode) \bgroup
+      \textbf{\textcolor{#2}{#3}}\par\vspace{3pt}%
+}{%
+    \egroup;
+  \end{tikzpicture}\par\vspace{4pt}%
+}
+
+\title{
+  \vspace{-1.8cm}
+  {\small\textcolor{CobaltAccent}{\textbf{COMPLETE BEGINNER-TO-IMPLEMENTATION GUIDE}}}\\[4pt]
+  {\Huge\bfseries\textcolor{ForestSlate}{VeriLedger: Decentralized Certificate Verification}}\\[6pt]
+  {\normalsize\textcolor{MutedInk}{What the System Does, Why Blockchain Fits, Malicious-Insider Defense,\\Simple Analogy Workflows, Original Code Walkthrough, and Step-by-Step Math}}
+}
+\author{\small Prepared for First-Time Blockchain Builders $\cdot$ Workspace: \texttt{/home/mehedi/bloc-cert}}
+\date{\small December 2026}
+
+\begin{document}
+
+\maketitle
+\thispagestyle{empty}
+\vspace{-0.8cm}
+
+\begin{calloutbox}[BonePaper]{ForestSlate}{Zero-Jargon Quick Dictionary (Read This First)}
+\footnotesize If you have never built a blockchain app before, keep these five everyday translations in mind:
+\begin{itemize}\setlength\itemsep{0pt}\setlength\parskip{1pt}
+  \item \textbf{Blockchain:} A shared, append-only notebook where pages (\emph{blocks}) are glued mathematically so nobody can silently erase or edit an old entry.
+  \item \textbf{Hash (SHA-256 / Keccak-256):} A digital fingerprint machine. Feed in an entire PDF and it outputs a fixed 64-hex-character code. Change one comma, and the code changes completely.
+  \item \textbf{Wallet (Public Address + Private Key):} A digital stamp pad. Your \textbf{Public Address} is your public stamp name (\texttt{0x7099...}); your \textbf{Private Key} is the secret rubber stamp in the safe proving only you stamped it.
+  \item \textbf{Smart Contract (\texttt{CertificateRegistry.sol}):} An automated rulebook stored inside the notebook itself. Everyone can read its rules, and nobody can bypass them.
+  \item \textbf{Transaction (\texttt{txHash}):} A signed write request sent to the smart contract—e.g., ``Aurelia University anchors \texttt{CERT-2026-AIT-0001} with fingerprint \texttt{0xec3e...}.''
+\end{itemize}
+\end{calloutbox}
+
+\vspace{-0.25cm}
+{\footnotesize\setlength\parskip{1.2pt}\tableofcontents}
+\newpage
+
+% =========================================================================
+\section{What This Project Is Doing}
+% =========================================================================
+
+Today, when a student applies for a job or a master's program abroad, the employer or admissions team receives a PDF certificate attached to an email or application portal. Because PDF files can be edited in minutes with ordinary software, the employer cannot blindly trust the attachment. Instead, they must email or write to the student's university registrar and wait days—or even weeks—for an official reply.
+
+\textbf{VeriLedger} eliminates that waiting period. It connects four participants around one tamper-evident Ethereum smart contract (\texttt{CertificateRegistry.sol}) paired with deterministic PDF generation:
+
+\begin{enumerate}
+  \item \textbf{Registry Governance Admin (\texttt{/admin}):} Approves real universities on the blockchain so fake diploma mills cannot pretend to be authorized issuers.
+  \item \textbf{University Registrar (\texttt{/university}):} Logs into the portal, fills out a student's degree details, generates an official PDF stamped with a unique Certificate ID and QR code, and saves the PDF's cryptographic fingerprint (\texttt{pdfHash}) onto the blockchain.
+  \item \textbf{Student (\texttt{/student}):} Logs into their profile at any time, views all certificates issued to their email address, and downloads the exact official PDF (plus standalone QR image) to attach to job or higher-education applications.
+  \item \textbf{Employer or Higher-Education Admissions (\texttt{/verifier} and \texttt{/verify}):} Logs into their verifier profile and verifies the student's certificate instantly in any of three ways:
+    \begin{itemize}
+      \item Typing or pasting the \textbf{Certificate ID} (e.g., \texttt{CERT-2026-AIT-0001}),
+      \item Scanning or uploading the \textbf{QR code} printed on the certificate, or
+      \item \textbf{Uploading the PDF file} directly—where VeriLedger checks byte-for-byte mathematical equality against the blockchain.
+    \end{itemize}
+\end{enumerate}
+
+\begin{center}
+\begin{tikzpicture}[
+  node distance=1.35cm and 1.65cm,
+  box/.style={draw=ForestSlate, fill=BonePaper, rounded corners=4pt, minimum width=3.2cm, minimum height=1.3cm, align=center, font=\footnotesize},
+  chainbox/.style={draw=CobaltAccent, fill=ValidBg, rounded corners=4pt, minimum width=4.4cm, minimum height=1.5cm, align=center, font=\footnotesize},
+  arr/.style={-{Stealth[length=2.3mm]}, thick, color=ForestSlate},
+  lbl/.style={font=\scriptsize, fill=white, inner sep=1.5pt}
+]
+  \node[box] (admin) {\textbf{1. Governance Admin}\\Approves University Wallet\\(\texttt{/admin})};
+  \node[box, right=of admin] (uni) {\textbf{2. University Registrar}\\Creates PDF + QR\\(\texttt{/university})};
+  \node[chainbox, below=1.25cm of uni] (chain) {\textbf{Ethereum Smart Contract}\\ \texttt{CertificateRegistry.sol}\\Stores: Cert ID, \texttt{SHA-256} Hash,\\Issuer Wallet, Revoked Flag};
+  \node[box, left=1.4cm of chain] (student) {\textbf{3. Student Profile}\\Downloads Exact PDF\\(\texttt{/student})};
+  \node[box, right=1.4cm of chain] (verifier) {\textbf{4. Employer / Univ.}\\Verifies via ID, QR, PDF\\(\texttt{/verifier})};
+
+  \draw[arr] (admin) -- node[lbl, above=2pt] {Authorizes} (uni);
+  \draw[arr] (uni) -- node[lbl, right=3pt] {Anchors Hash} (chain);
+  \draw[arr] (uni.south west) to[out=215, in=70] node[lbl] {PDF Saved} (student.north);
+  \draw[arr] (student.south) to[out=340, in=200] node[lbl, below=2pt] {Attaches PDF to Application} (verifier.south);
+  \draw[arr] (verifier) -- node[lbl, above=2pt] {Checks Proof} (chain);
+\end{tikzpicture}
+\end{center}
+
+\textbf{Key Design Choice (Zero Wallet Friction for Users):} In our local demo, users do not need to install MetaMask, buy cryptocurrency, or configure external API keys. Users log in with standard email and password accounts, while the backend signs Ethereum transactions cleanly on a local Hardhat blockchain (\texttt{chainId: 31337}).
+
+\subsection{What Is Ethereum and What Is It Doing Here?}
+
+If you have only heard of Bitcoin, here is the simplest difference:
+\begin{itemize}
+  \item \textbf{Bitcoin} is like a shared public calculator that only tracks money balances (``Alice sent 1 BTC to Bob'').
+  \item \textbf{Ethereum} is a \textbf{programmable blockchain}—a shared, tamper-proof computer called the \textbf{EVM (Ethereum Virtual Machine)} where developers can deploy permanent small programs called \textbf{Smart Contracts}. Once deployed, the program runs identically on every node and nobody can secretly alter its rules.
+\end{itemize}
+
+In VeriLedger, Ethereum is doing \textbf{four exact jobs} (and \textbf{zero} cryptocurrency speculation or coins are needed from students/employers):
+\begin{enumerate}
+  \item \textbf{Hosts Our Rulebook (\texttt{CertificateRegistry.sol}):} Stores the smart contract code at a fixed contract address (for example, \texttt{0x5FbDB2...80aa3}) so anyone can inspect the exact verification rules.
+  \item \textbf{Enforces Who Can Issue Certificates:} Whenever \texttt{issueCertificate()} is called, Ethereum checks the transaction's ECDSA signature, derives \texttt{msg.sender}, and rejects anyone who is not an owner-authorized university wallet.
+  \item \textbf{Stamps Immutable History Into Linked Blocks:} Confirmed issuances and revocations are sealed inside numbered blocks (\texttt{Block \#4}, \texttt{Block \#7}, \dots) with an unforgeable \texttt{block.timestamp}.
+  \item \textbf{Answers Instant Verification Queries for Free:} When an employer verifies by ID, QR, or PDF upload, Next.js asks the Ethereum node to run \texttt{verifyById()} or \texttt{verifyByHash()}. Read-only queries (\texttt{view} functions) cost zero gas and return the immutable on-chain verdict in milliseconds.
+\end{enumerate}
+
+\textbf{Why Hardhat?} Running on public Ethereum Mainnet costs real money (ETH gas) and needs external RPC API keys. \textbf{Hardhat} runs a genuine Ethereum Virtual Machine locally on your own computer (\texttt{http://127.0.0.1:8545}, \texttt{chainId: 31337}) with 20 free pre-funded test accounts—so \texttt{CertificateRegistry.sol} executes real Solidity bytecode exactly as it would on Mainnet, with zero third-party setup.
+
+\subsection{Where Do the PDF Data and Blockchain Hash Live?}
+
+Beginners often ask: \emph{``Is my PDF file uploaded onto Ethereum?''} \textbf{No!} VeriLedger strictly separates \textbf{heavy/private files (off-chain)} from \textbf{tiny cryptographic proofs (on-chain)}:
+
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}p{3.4cm}>{\raggedright\arraybackslash}p{4.8cm}>{\raggedright\arraybackslash}p{5.7cm}@{}}
+\toprule
+\textbf{Data Piece} & \textbf{Where It Actually Lives} & \textbf{What Stores / Uses It} \\
+\midrule
+\textbf{1. Official PDF Bytes} & \textbf{Server Disk (Off-Chain):} \texttt{data/certificates/<certId>.pdf} & Written by \texttt{generateCertificatePdf()} in \texttt{src/lib/pdf.ts}; streamed to students when they click Download PDF. \emph{(Never stored inside Ethereum.)} \\
+\textbf{2. Blockchain Hash (\texttt{pdfHash})} & \textbf{Ethereum Smart Contract Storage (On-Chain):} inside \texttt{CertificateRegistry.sol} & Stored permanently in EVM contract storage in two mappings: \texttt{certificates[certId].pdfHash} and \texttt{hashToCertId[pdfHash]}, plus the block's \texttt{CertificateIssued} event log. \\
+\textbf{3. Credential Metadata} & \textbf{Both On-Chain \& SQLite Cache:} & Verification fields (\texttt{studentName}, \texttt{degreeTitle}, \texttt{issuer}, \texttt{revoked}) live on Ethereum. \texttt{data/veriledger.db} keeps a local index + private \texttt{student\_email} + \texttt{pdf\_path}. \\
+\textbf{4. Login Accounts \& Logs} & \textbf{SQLite Only (Off-Chain):} \texttt{data/veriledger.db} & \texttt{users} (bcrypt password hashes) and \texttt{verification\_logs} stay local in SQLite—never exposed on the public blockchain. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{center}
+\begin{tikzpicture}[
+  box/.style={draw=ForestSlate, fill=SoftTint, rounded corners=4pt, text width=5.6cm, inner sep=8pt, font=\scriptsize},
+  onbox/.style={draw=CobaltAccent, fill=ValidBg, rounded corners=4pt, text width=6.2cm, inner sep=8pt, font=\scriptsize},
+  arr/.style={-{Stealth[length=2.2mm]}, thick, CobaltAccent}
+]
+  \node[box] (off) {\textbf{OFF-CHAIN (Your Server / Disk)}\\[2pt]
+    $\bullet$ \texttt{data/certificates/}\\
+    \quad \texttt{CERT-2026-AIT-0001.pdf} (full $\sim$9\,KB PDF with QR)\\[2pt]
+    $\bullet$ \texttt{data/veriledger.db} (SQLite: users, email index, audit logs)};
+  \node[onbox, right=1.5cm of off] (on) {\textbf{ON-CHAIN (Ethereum EVM Storage)}\\[2pt]
+    $\bullet$ Contract \texttt{0x5FbDB2...80aa3} storage slots:\\
+    \quad \texttt{certificates[id].pdfHash = 0xec3e...fb08}\\
+    \quad \texttt{hashToCertId[0xec3e...] = CERT-...}\\
+    \quad \texttt{issuer = 0x7099...79C8}, \texttt{revoked = false}};
+  \draw[arr] (off) -- node[above=2pt, font=\scriptsize] {\texttt{SHA-256}} (on);
+\end{tikzpicture}
+\end{center}
+
+% =========================================================================
+\section{What Problem Blockchain Solves \& Why It Is Good Practice Here}
+% =========================================================================
+
+\subsection{The Three Problems in Traditional Verification}
+\begin{itemize}
+  \item \textbf{Problem 1 — Waiting Time (Bottleneck):} Employers must wait on human staff at the issuing university to answer verification emails, slowing down hiring and university admissions.
+  \item \textbf{Problem 2 — Easy Document Forgery:} Downloading a normal PDF diploma and changing ``CGPA 2.80'' to ``CGPA 3.94'' leaves no visible clue to a human reader.
+  \item \textbf{Problem 3 — Single-Point Trust in a Private Database:} If a university simply puts certificates inside a private MySQL or PostgreSQL database, only that university can prove its records were not silently altered later by an attacker, a disgruntled database admin, or server corruption. And if the university website is offline over a holiday weekend, verification stalls.
+\end{itemize}
+
+\subsection{Why Blockchain Is Good Practice Here (Hybrid Architecture)}
+Wait—should we store the entire PDF file on the blockchain? \textbf{No!} That would be bad practice for two reasons:
+\begin{enumerate}
+  \item \textbf{Privacy:} Public blockchains are readable by everyone. Storing private student transcripts directly on-chain exposes personal files forever.
+  \item \textbf{Cost \& Speed:} Storing megabytes of PDF data on Ethereum is slow and expensive.
+\end{enumerate}
+
+Instead, VeriLedger follows industry best practice—the \textbf{Hash-Anchored Hybrid Model}:
+\begin{itemize}
+  \item The \textbf{actual PDF file} stays off-chain (stored locally on the portal for the student to download and share).
+  \item Only the \textbf{32-byte cryptographic fingerprint (\texttt{bytes32 pdfHash})}, the Certificate ID, issuer wallet address, verification fields, and revocation flag live on the blockchain.
+  \item When the employer uploads the PDF they received from the student, the server hashes that file in milliseconds and checks whether that exact 32-byte fingerprint exists on-chain.
+\end{itemize}
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{3.4cm}p{3.4cm}p{3.6cm}p{3.8cm}@{}}
+\toprule
+\textbf{Feature} & \textbf{Paper / Email} & \textbf{Central Database} & \textbf{VeriLedger (Blockchain)} \\
+\midrule
+Verification Speed & Days to weeks & Instant (if server online) & Instant (24/7 contract reads) \\
+Detects 1-Byte PDF Edit & No (human eye misses) & Only if hash stored safely & Yes (exact SHA-256 match) \\
+Silent DB Tampering & Easy to forge letters & DBA can alter rows silently & Impossible without breaking chain \\
+Proof of Who Issued & Letterhead (fakeable) & Server logs (editable) & Cryptographic \texttt{msg.sender} \\
+Revocation Support & Manual follow-up emails & Mutable status column & Permanent \texttt{REVOKED} on-chain flag \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% =========================================================================
+\section{How Blockchain Solves Trust Issues}
+% =========================================================================
+
+In traditional hiring, the employer has to trust \emph{two} things: (1) the student did not edit the PDF, and (2) the university really issued it. Blockchain replaces ``please trust my word'' with four verifiable mathematical rules:
+
+\begin{enumerate}
+  \item \textbf{Trusting the File (Tamper Evidence via SHA-256):} Every official PDF generated by a university has a unique 256-bit fingerprint anchored on-chain. If a student changes even one space or digit in the PDF, its SHA-256 digest becomes completely unrecognizable and verification immediately fails with \texttt{TAMPERED DOCUMENT}.
+  \item \textbf{Trusting the Issuer (Cryptographic Signature + Whitelist):} Only wallet addresses explicitly registered by the Governance Admin (\texttt{onlyOwner}) can call \texttt{issueCertificate}. When Aurelia Institute of Technology publishes a certificate, the transaction is signed with Aurelia's private key, so the smart contract permanently sets \texttt{issuer = msg.sender}. Nobody can impersonate Aurelia without possessing its secret key.
+  \item \textbf{Trusting History (Chained Blocks):} Each block contains the cryptographic hash of the previous block. Once a certificate transaction is confirmed in Block \#4, blocks \#5, \#6, \#7, and beyond depend mathematically on Block \#4. Trying to secretly change Block \#4 invalidates every block after it.
+  \item \textbf{Trusting Current Validity (Non-Destructive Revocation):} If a university later discovers an academic fraud or clerical mistake, it does not erase history. It submits a new transaction calling \texttt{revokeCertificate(certId, reason)}, flipping \texttt{revoked = true} with an official timestamp and reason so future employers see \texttt{REVOKED}.
+\end{enumerate}
+
+\begin{center}
+\begin{tikzpicture}[
+  blk/.style={draw=ForestSlate, fill=SoftTint, rounded corners=3pt, text width=3.9cm, inner sep=7pt, font=\scriptsize},
+  link/.style={-{Stealth[length=2.2mm]}, thick, CobaltAccent}
+]
+  \node[blk] (b1) {\textbf{Block \#1 (Deploy)}\\ \texttt{parentHash: 0x000...}\\Contract created by Admin\\ \texttt{owner = 0xf39F...2266}};
+  \node[blk, right=0.8cm of b1] (b2) {\textbf{Block \#2 (Register)}\\ \texttt{parentHash: H(Block \#1)}\\ \texttt{registerUniversity(AIT)}\\ \texttt{authorized = true}};
+  \node[blk, right=0.8cm of b2] (b4) {\textbf{Block \#4 (Issue Cert)}\\ \texttt{parentHash: H(Block \#2)}\\ \texttt{CERT-2026-AIT-0001}\\ \texttt{pdfHash: 0xec3e...fb08}};
+
+  \draw[link] (b1) -- (b2);
+  \draw[link] (b2) -- (b4);
+\end{tikzpicture}
+\end{center}
+
+% =========================================================================
+\section{Security Deep Dive: Malicious Registrar \& End-to-End Verification Security}
+% =========================================================================
+
+\subsection{What If the Registrar Who Enters Data Is Malicious?}
+
+This is one of the most important questions in all of blockchain engineering! Beginners often think ``blockchain stops all fraud.'' Let us be completely honest and clear:
+
+\begin{calloutbox}[WarnBg]{WarnAmber}{Crucial Truth: The ``Garbage In, Garbage Out'' Rule}
+Blockchain guarantees that \textbf{once data is written on-chain, nobody can secretly change or delete it}. However, a blockchain cannot read the real world before data is entered. If a rogue university registrar deliberately types a fake student's name and clicks \emph{Issue Certificate} using the university's authorized key, the blockchain will faithfully record that fraudulent certificate—just as a notary public stamps whatever paper is placed on their desk.
+\end{calloutbox}
+
+So how do we handle a malicious or compromised registrar? Both inside \textbf{VeriLedger today} and in \textbf{full production rollouts}, several layers work together:
+
+\subsubsection*{What If a Bribed Registrar Takes Money and Adds a Non-Graduate's Info?}
+Suppose a corrupt registrar accepts cash from someone who never graduated, enters that buyer's name into \texttt{/university}, and signs the transaction using the university's real key:
+\begin{itemize}
+  \item \textbf{Initial state:} Because the transaction was genuinely signed by an authorized university wallet, the smart contract initially accepts it (\texttt{VALID}). Blockchain cannot physically check whether someone sat in a lecture hall.
+  \item \textbf{Why blockchain catches the bribed registrar:} In a private SQL database, a corrupt clerk can print a fake diploma and erase database logs later. On Ethereum, \texttt{CertificateIssued} permanently records \texttt{issuer = msg.sender}, \texttt{certId}, \texttt{studentName}, and \texttt{block.timestamp}. When university auditors reconcile \texttt{getTotalCertificates()} on-chain against the \textbf{Examination Senate Graduation List}, the unapproved buyer immediately stands out with un-erasable cryptographic proof of \emph{which} wallet minted it and \emph{when}.
+  \item \textbf{Immediate response:} The university or Governance Admin calls \texttt{revokeCertificate(certId, reason)} (flipping every future employer check to \texttt{REVOKED}) and suspends the corrupt wallet via \texttt{setUniversityAuthorization(wallet, false)}.
+  \item \textbf{Production prevention (stopping single-clerk bribery before minting):} Require \textbf{$M$-of-$N$ Multi-Signature Approval} (Exam Controller + Dean + Registrar must all sign) and verify a \textbf{Senate Graduation Merkle Proof} on-chain so the smart contract rejects any student roll ID not present in the locked convocation roll.
+\end{itemize}
+
+\subsubsection*{Layer 1 — Already Enforced in VeriLedger Today}
+\begin{itemize}
+  \item \textbf{Zero Silent Edits or Overwrites:} In \texttt{CertificateRegistry.sol}, line 158 verifies that \texttt{certificates[certId].exists} is false, and lines 159--162 verify that \texttt{hashToCertId[pdfHash]} is empty. A rogue registrar cannot silently replace an honest student's PDF under the same Certificate ID.
+  \item \textbf{Permanent Forensic Attribution:} Every issued certificate permanently records \texttt{issuer = msg.sender} and emits an immutable \texttt{CertificateIssued} log with \texttt{block.timestamp}. Even if a rogue employee deletes rows from the web app's SQLite database, the blockchain permanently preserves the proof that University Wallet $W$ anchored that exact record at that exact second.
+  \item \textbf{Emergency Governance Suspension (\texttt{onlyOwner}):} If a university's account or registrar is compromised, the Governance Admin opens \texttt{/admin} and clicks \textbf{Suspend On-Chain}, calling \texttt{setUniversityAuthorization(wallet, false)}. From that instant forward, the modifier \texttt{onlyAuthorizedUniversity} rejects every transaction from that wallet, and verifiers immediately see \texttt{Issuer Suspended}.
+  \item \textbf{Owner Override Revocation:} Notice line 206 of \texttt{CertificateRegistry.sol}, which checks \texttt{msg.sender == cert.issuer || msg.sender == owner}. Even if a rogue university refuses to revoke a fake diploma it sold, the Consortium Governance Owner can forcibly revoke the fraudulent Certificate ID on-chain with a public audit reason.
+\end{itemize}
+
+\subsubsection*{Layer 2 — Production Hardening Beyond This Demo}
+If you deploy a system like this for real national universities, you add three organizational controls \emph{before} the transaction reaches the smart contract:
+\begin{enumerate}
+  \item \textbf{Multi-Signature Issuance ($M$-of-$N$ Approval):} Instead of one registrar button firing \texttt{issueCertificate}, require \textbf{two or three independent signatures} (for example: Exam Controller + Faculty Dean + Registrar) via a multi-sig smart contract before a certificate becomes active. One malicious employee cannot issue a diploma alone.
+  \item \textbf{Hardware Security Modules (HSM) \& Individual Staff Keys:} In this zero-config demo, the server holds Hardhat's local keys for convenience. In production, each university controls its own hardware wallet/HSM (never shared with the web server), and each staff member signs with personal credentials inside a maker-checker workflow.
+  \item \textbf{Cross-Check with Student Enrollment Records:} Before signing, automated hooks cross-verify that the student's roll ID and passed credits match the university's locked examination ledger.
+\end{enumerate}
+
+\subsection{What If the VeriLedger Authorizer (\texttt{owner} / Admin) Is Malicious?}
+
+Now go one level higher: what if the person or organization running \textbf{VeriLedger's Governance Admin account} (the \texttt{owner} wallet in \texttt{CertificateRegistry.sol}) turns malicious or gets hacked?
+
+\begin{calloutbox}[DangerBg]{DangerRed}{Honest Boundary in the Single-Owner Local Demo}
+In our local demo, \texttt{owner} is a single Ethereum wallet (Hardhat Account \texttt{\#0}) so one person can test everything easily. Because \texttt{onlyOwner} controls \texttt{registerUniversity()} and \texttt{setUniversityAuthorization()}, a single compromised \texttt{owner} in the demo \textbf{could} whitelist a fake university wallet, suspend an honest university, or trigger \texttt{revokeCertificate()} via line 206.
+\end{calloutbox}
+
+Even in today's demo contract, however, the blockchain still limits what a malicious authorizer can hide, and real production deployments close the remaining single-owner power completely:
+
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}p{3.1cm}>{\raggedright\arraybackslash}p{5.2cm}>{\raggedright\arraybackslash}p{5.6cm}@{}}
+\toprule
+\textbf{Authorizer Risk} & \textbf{What Happens Today (Demo)} & \textbf{How Production Prevents It} \\
+\midrule
+\textbf{Silent History Rewrite} & \textbf{Blocked already:} \texttt{owner} has no function to alter \texttt{pdfHash}, name, or grades on existing certificates. & Immutable EVM storage guarantees old certificates cannot be quietly modified. \\
+\textbf{Secret Fake Approval} & \textbf{Publicly logged:} Every approval emits \texttt{UniversityRegistered} permanently on-chain. & \textbf{$M$-of-$N$ Multi-Sig (e.g., 3-of-5):} Ministry + 4 accredited universities share \texttt{owner}; 1 admin cannot act alone. \\
+\textbf{Sudden Suspension / Abuse} & \textbf{Logged:} Event \texttt{University\-Authorization\-Changed} records the exact block and sender. & \textbf{Timelock Delay (48h--7d):} Proposed changes sit publicly queued before activating so members can audit or veto. \\
+\textbf{Malicious Revocation} & \texttt{owner} shares revoke permission on line 206 as an emergency safety net. & \textbf{Separation of Duties:} Remove \texttt{owner} from \texttt{revokeCertificate}; only the issuing university multi-sig can revoke. \\
+\textbf{Fake ``Oxford'' Name} & Verifiers see the name and wallet address stored by \texttt{owner}. & \textbf{Official Domain Pinning:} Universities publish their real wallet on their official \texttt{.edu} site (DID/DNS), letting employers verify the address directly. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Is There a Database Involved? What If Someone Alters Database Data?}
+
+\textbf{Yes — VeriLedger uses a local SQLite database (\texttt{data/veriledger.db}, managed by \texttt{src/lib/db.ts}) alongside the blockchain.} Why? Because a blockchain is not meant to store login passwords, private student email addresses, or binary PDF files. Instead, SQLite holds three off-chain tables:
+\begin{enumerate}
+  \item \textbf{\texttt{users}:} Login emails, bcrypt password hashes, account roles, organization names, and Hardhat wallet indexes.
+  \item \textbf{\texttt{certificates}:} A fast local index of issued certificate metadata, the student's email (used privately so students can view their own certificates on \texttt{/student}), the local disk path \texttt{pdf\_path}, and transaction receipt numbers (\texttt{tx\_hash}, \texttt{block\_number}).
+  \item \textbf{\texttt{verification\_logs}:} Each employer or university verifier's audit history (\texttt{ID}, \texttt{QR}, or \texttt{PDF\_UPLOAD} checks).
+\end{enumerate}
+
+\textbf{What happens if an insider or hacker with access to SQLite secretly alters the database?}
+
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}p{3.2cm}>{\raggedright\arraybackslash}p{5.2cm}>{\raggedright\arraybackslash}p{5.5cm}@{}}
+\toprule
+\textbf{Database Attack} & \textbf{What Happens in VeriLedger} & \textbf{Why / Production Hardening} \\
+\midrule
+\textbf{1. Edit Grade or Name in SQLite} & \textbf{Blocked at verification:} Changing \texttt{grade\_or\_honors}, \texttt{degree\_title}, or setting \texttt{revoked = 0} in SQLite does \textbf{not} fool verifiers. & \texttt{verifyByCertificateId()} and \texttt{verifyByPdfUpload()} read credential fields directly from \texttt{CertificateRegistry.sol}, never trusting SQLite. \\
+\textbf{2. Insert Fake Certificate Row} & \textbf{Rejected (\texttt{NOT\_FOUND}):} Adding a fake row to \texttt{certificates} and placing a fake PDF on disk fails blockchain verification. & No matching record exists on Ethereum unless an authorized university signed a real on-chain transaction. \\
+\textbf{3. Swap PDF File on Disk} & \textbf{Caught (\texttt{TAMPERED}):} Altering \texttt{data/certificates/<id>.pdf} changes its \texttt{SHA-256} bytes. & Verifier hashes the uploaded PDF and sees a mismatch against \texttt{cert.pdfHash} on-chain. Store files on \textbf{IPFS} in production so links self-verify by hash. \\
+\textbf{4. Delete Rows or Alter Logs} & \textbf{Revocation still succeeds:} Deleting a row from \texttt{certificates} hides it from \texttt{/student}, \textbf{not} from revocation or verification. & \texttt{listOnChainCertificates()} recovers all records directly from Ethereum (\texttt{ON-CHAIN ONLY}), and \texttt{revoke} queries \texttt{CertificateRegistry.sol} directly. \\
+\textbf{5. Edit \texttt{users} Password / Role} & \textbf{Demo boundary:} Changing a registrar's password hash in SQLite lets an attacker log into the demo web app (which holds local Hardhat keys). & \textbf{Production fix:} Never hold university signing keys on the web server—registrars sign via external \textbf{Hardware Wallets / HSMs} outside SQLite. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{calloutbox}[SoftTint]{CobaltAccent}{What If a Student Deletes Their Row From SQLite Before Revocation?}
+Suppose a registrar approves a certificate, the university later discovers academic fraud and decides to revoke it, and meanwhile the student manages to delete their row from SQLite (\texttt{DELETE FROM certificates WHERE cert\_id = ...}):
+\begin{enumerate}\setlength\itemsep{1pt}\setlength\parskip{1pt}
+  \item \textbf{University still sees the certificate:} \texttt{GET /api/certificates} calls \texttt{listOnChainCertificates()} in \texttt{src/lib/blockchain.ts}, which loops over \texttt{getTotalCertificates()} and \texttt{getCertIdAt(i)} directly on \texttt{CertificateRegistry.sol}. Even with the SQLite row gone, the certificate reappears on \texttt{/university} flagged \texttt{ON-CHAIN ONLY (DB ROW MISSING)}.
+  \item \textbf{Revocation reads the blockchain, not SQLite:} \texttt{POST /api/certificates/[certId]/revoke} verifies existence and \texttt{issuerWallet} directly via \texttt{verifyByCertificateId()} on-chain and calls \texttt{revokeCertificate()} on Ethereum.
+  \item \textbf{Employers immediately see \texttt{REVOKED}:} Deleting SQLite rows never shields a fraudulent certificate from on-chain revocation.
+\end{enumerate}
+\end{calloutbox}
+
+\begin{calloutbox}[SoftTint]{CobaltAccent}{One Important Local-Demo Detail: Memory Chain Restarts}
+Hardhat's local demo node runs in memory. If you stop and restart \texttt{hardhat node} fresh, the empty local chain has no past blocks—so \texttt{deployAndSync()} in \texttt{src/lib/blockchain.ts} replays saved rows from SQLite onto the fresh local chain for demo convenience. On a \textbf{real persistent blockchain} (Ethereum Mainnet, Sepolia, Polygon, or a persistent consortium node), on-chain history is permanent and \textbf{never} reloads from SQLite.
+\end{calloutbox}
+
+\subsection{How Verification Is Completely Secured}
+
+An attacker might try four different tricks to fool an employer. Here is how VeriLedger defeats every single one:
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{3.6cm}p{4.8cm}p{5.4cm}@{}}
+\toprule
+\textbf{Attack Scenario} & \textbf{What the Attacker Does} & \textbf{How VeriLedger Defeats It} \\
+\midrule
+\textbf{1. PDF Editing} & Student takes a real PDF and edits their grade or name in a PDF editor. & Server hashes exact uploaded bytes in \texttt{SHA-256}. Hash misses \texttt{verifyByHash()}, extracts claimed \texttt{CERT-...} ID, sees hash mismatch, and flags \textbf{TAMPERED DOCUMENT}. \\
+\textbf{2. Fake University} & Attacker spins up a fake wallet and issues a fake certificate directly. & \texttt{issueCertificate} fails with \texttt{"Caller is not an authorized university"} unless \texttt{owner} registered that wallet. \\
+\textbf{3. Using a Revoked Cert} & Student submits an old PDF after the university cancelled the degree. & Smart contract check returns \texttt{cert.revoked == true}, displaying \textbf{REVOKED BY ISSUER} plus reason. \\
+\textbf{4. Spoofed QR / ID} & Attacker crafts a QR code pointing to a fake ID or fake URL text. & Portal extracts only the ID and queries the real smart contract directly; fake IDs return \textbf{NOT FOUND ON LEDGER}. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Notice the \textbf{Tri-Check Integrity Matrix} inside \texttt{VerificationResultCard.tsx}. A certificate is only marked \textbf{VALID CREDENTIAL} when all required checks pass simultaneously:
+\begin{align*}
+  \text{Valid} \iff\;& (\text{On-chain record exists}) \;\land\; (\text{University wallet is currently authorized}) \\
+  &\land\; (\neg \text{revoked}) \;\land\; \big(\text{if PDF uploaded, } H(\text{file}) = \text{pdfHash}_{\text{chain}}\big)
+\end{align*}
+
+% =========================================================================
+\section{Simple Workflow (Easy Analogy) \texorpdfstring{$\rightarrow$}{->} Original Implementation}
+% =========================================================================
+
+\subsection{Part A: Easy Everyday Example (``The Bake-Off Trophy Ticket'')}
+
+Before reading a single line of TypeScript or Solidity, picture a town bake-off competition:
+\begin{enumerate}
+  \item \textbf{Setup:} The Mayor locks a glass display case in the town square. Only the Head Baker (authorized by the Mayor) has the key to put index cards inside.
+  \item \textbf{Issuing:} Nadia wins 1st place. The Head Baker prints a paper certificate: \emph{``Ticket \#101: Nadia won 1st Place.''} The Baker counts the letters using a secret math blender and gets fingerprint number \textbf{655}. The Baker writes \texttt{Ticket \#101 -> Fingerprint 655} on an index card and locks it in the glass case.
+  \item \textbf{Student Shares:} Nadia receives the paper certificate (with a QR sticker saying ``Check Ticket \#101'').
+  \item \textbf{Employer Checks:} Nadia applies to a bakery job. The shop owner walks to the glass case:
+    \begin{itemize}
+      \item If Nadia changed ``1st Place'' to ``Grand Champion'' on her paper, the math blender gives \textbf{157} instead of \textbf{655}. The shop owner compares \textbf{157 vs. 655} inside the glass case and catches the forgery instantly!
+      \item If the Baker later finds out Nadia used store-bought pie, the Baker pins a red note beside Card \#101 saying \textbf{REVOKED}.
+    \end{itemize}
+\end{enumerate}
+
+\subsection{Part B: Original Implementation in VeriLedger}
+
+Now see how that exact same story runs inside our real codebase:
+
+\subsubsection*{1. University Publishes Certificate (\texttt{src/app/api/certificates/route.ts})}
+When the university registrar clicks \textbf{Issue \& Anchor Certificate}:
+\begin{enumerate}
+  \item Checks session cookie (\texttt{user.role === "UNIVERSITY"}) and verifies \texttt{dbUser.authorized === 1}.
+  \item Generates a unique human-readable ID, e.g. \texttt{CERT-2026-AIT-0001}.
+  \item Calls \texttt{generateCertificatePdf()} in \texttt{src/lib/pdf.ts}, which creates the QR image pointing to \texttt{/verify?id=CERT-2026-AIT-0001}, embeds it into the A4 PDF, freezes deterministic metadata timestamps, and computes:
+\end{enumerate}
+\begin{lstlisting}[language=Java]
+// src/lib/pdf.ts
+const pdfBytes = await pdfDoc.save({ useObjectStreams: false });
+const pdfHash = "0x" + crypto.createHash("sha256").update(pdfBytes).digest("hex");
+\end{lstlisting}
+\begin{enumerate}
+  \setcounter{enumi}{3}
+  \item Calls \texttt{issueCertificateOnChain()} in \texttt{src/lib/blockchain.ts}, signing with the university's dedicated Hardhat wallet (\texttt{getHardhatWallet(walletIndex)}):
+\end{enumerate}
+\begin{lstlisting}[language=Java]
+// contracts/CertificateRegistry.sol
+function issueCertificate(CertificateInput calldata input) external onlyAuthorizedUniversity {
+    require(!certificates[input.certId].exists, "Certificate ID already exists");
+    require(bytes(hashToCertId[input.pdfHash]).length == 0, "Certificate PDF hash already registered");
+    certificates[input.certId] = Certificate({ ..., pdfHash: input.pdfHash, issuer: msg.sender, ... });
+    hashToCertId[input.pdfHash] = input.certId;
+}
+\end{lstlisting}
+
+\subsubsection*{2. Student Downloads Official PDF (\texttt{src/app/api/certificates/[certId]/pdf/route.ts})}
+When Nadia logs into \texttt{/student}, she sees all rows in SQLite matching her verified email. Clicking \textbf{Download Official PDF} streams the exact unchanged \texttt{Uint8Array} bytes saved on disk when the certificate was minted—so its SHA-256 hash matches the blockchain byte for byte.
+
+\subsubsection*{3. Employer / Higher-Ed Verifies (\texttt{src/lib/blockchain.ts})}
+\begin{itemize}
+  \item \textbf{By ID or QR:} \texttt{extractCertIdFromInput()} parses URLs (\texttt{?id=CERT-...}), JSON, or plain text (or \texttt{jsQR} decodes camera frames / uploaded PNG screenshots in \texttt{QrScannerPanel.tsx}), then calls \texttt{contract.verifyById(certId)}.
+  \item \textbf{By PDF Upload:} \texttt{POST /api/verify/pdf} hashes the uploaded bytes and calls the helper \texttt{verifyByPdfUpload()}:
+\end{itemize}
+\begin{lstlisting}[language=Java]
+// src/lib/blockchain.ts (simplified flow)
+const [foundByHash, certByHash, uniByHash] = await contract.verifyByHash(uploadedPdfHash);
+if (foundByHash) return mapOnChainResult(..., hashMatched = true);
+
+// Hash did not match! Inspect PDF metadata/text for a claimed CERT-... ID:
+if (claimedCertId) {
+  const [foundClaimed, claimedCert] = await contract.verifyById(claimedCertId);
+  if (foundClaimed) return { status: "TAMPERED", expectedPdfHash: claimedCert.pdfHash, uploadedPdfHash };
+}
+return { status: "NOT_FOUND" };
+\end{lstlisting}
+
+% =========================================================================
+\section{All the Maths Behind Every Workflow}
+% =========================================================================
+
+Every cryptographic step in VeriLedger rests on clear, well-tested mathematics. Below, each formula is presented with its symbols, a small worked example you can check with a pocket calculator, and its exact meaning in the codebase.
+
+% -------------------------------------------------------------------------
+\subsection{Math 1: Cryptographic Hashing (\texttt{SHA-256} and \texttt{Keccak-256})}
+
+\textbf{Formal Idea:} A cryptographic hash function is a deterministic mapping
+\[
+  H: \{0,1\}^* \longrightarrow \{0,1\}^{256}
+\]
+that takes any file of arbitrary byte length and outputs a fixed $256$-bit ($32$-byte, $64$ hexadecimal characters) digest. It satisfies three properties:
+\begin{enumerate}
+  \item \textbf{Pre-image Resistance (One-Way):} Given $y = H(x)$, finding $x$ is computationally infeasible.
+  \item \textbf{Collision Resistance:} Finding two distinct files $x_1 \neq x_2$ such that $H(x_1) = H(x_2)$ is computationally infeasible.
+  \item \textbf{Avalanche Effect:} Flipping $1$ bit in $x$ flips roughly $50\%$ of the $256$ output bits unpredictably.
+\end{enumerate}
+
+\textbf{Worked Calculation 1 — Why Nobody Can Fake a Matching SHA-256 PDF (Birthday Bound):}
+\begin{itemize}
+  \item \textbf{Givens:} Output space size $N = 2^{256}$ digests. Attacker speed $R = 10^{12}$ hashes per second. Seconds per year $S = 365.25 \times 24 \times 3600 = 31{,}557{,}600\text{ s/yr}$.
+  \item \textbf{Formula:} Total outputs $N = 2^{256}$. By the birthday paradox, expected attempts to find any collision is $\approx \sqrt{N} = 2^{128}$. Time $T = \frac{2^{128}}{R \cdot S}$.
+  \item \textbf{Substitution \& Arithmetic:}
+    \[
+      N = 2^{256} \approx 1.1579 \times 10^{77}, \qquad 2^{128} \approx 3.4028 \times 10^{38}
+    \]
+    \[
+      T \approx \frac{3.4028 \times 10^{38}}{10^{12} \times 3.15576 \times 10^{7}} \approx 1.078 \times 10^{19}\text{ years}
+    \]
+  \item \textbf{Meaning:} Even at one trillion guesses per second, finding a second PDF with the same SHA-256 hash takes roughly $10^{19}$ years—nearly a billion times the age of the universe.
+\end{itemize}
+
+\textbf{Worked Calculation 2 — Toy Hash Showing the Avalanche Effect (Teaching Example):}
+Suppose instead of 256-bit SHA-256, we build a tiny modulo-997 hash blender:
+\[
+  h_0 = 0, \qquad h_i = (h_{i-1} \cdot 31 + \text{ASCII}(c_i)) \bmod 997
+\]
+Compare \texttt{"A-AIT"} vs. \texttt{"B-AIT"} (changing only the first letter \texttt{'A'} $\to$ \texttt{'B'}):
+
+\begin{center}
+\scriptsize
+\begin{tabular}{@{}p{0.55cm}p{1.65cm}p{6.55cm}p{6.55cm}@{}}
+\toprule
+\textbf{Step} & \textbf{Char} & \textbf{\texttt{"A-AIT"} Arithmetic} & \textbf{\texttt{"B-AIT"} Arithmetic} \\
+\midrule
+1 & \texttt{A}(65)/\texttt{B}(66) & $(0 \times 31 + 65) \bmod 997 = 65$ & $(0 \times 31 + 66) \bmod 997 = 66$ \\
+2 & \texttt{-} (45) & $(65 \times 31 + 45) \bmod 997 = 2060 \bmod 997 = 66$ & $(66 \times 31 + 45) \bmod 997 = 2091 \bmod 997 = 97$ \\
+3 & \texttt{A} (65) & $(66 \times 31 + 65) \bmod 997 = 2111 \bmod 997 = 117$ & $(97 \times 31 + 65) \bmod 997 = 3072 \bmod 997 = 81$ \\
+4 & \texttt{I} (73) & $(117 \times 31 + 73) \bmod 997 = 3700 \bmod 997 = 709$ & $(81 \times 31 + 73) \bmod 997 = 2584 \bmod 997 = 590$ \\
+5 & \texttt{T} (84) & $(709 \times 31 + 84) \bmod 997 = 22063 \bmod 997 = \mathbf{129}$ & $(590 \times 31 + 84) \bmod 997 = 18374 \bmod 997 = \mathbf{428}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Changing one letter by $+1$ caused the final hash to jump from $129$ to $428$. In real \textbf{SHA-256} inside \texttt{src/lib/pdf.ts}, this scrambling repeats for 64 rounds of bitwise rotations, XORs, and modulo-$2^{32}$ additions:
+\begin{quote}\small
+  $\text{SHA-256}(\texttt{"Nadia Rahman | GPA 3.94"}) =$\\
+  \texttt{0x0ccdb135613406e78888aa001dedae4a4f625ca98d007a49ebfce4b5259b725b}\\[4pt]
+  $\text{SHA-256}(\texttt{"Nadia Rahman | GPA 4.00"}) =$\\
+  \texttt{0x0a3f11735ca5aeec8e3ce5b94219eadb41524160dd940037642c003cc6389818}
+\end{quote}
+
+\textbf{Where Else Hashing Appears in VeriLedger:} In \texttt{src/lib/blockchain.ts}, student email addresses are not stored in plain text inside the smart contract struct; instead, we store $\text{emailHash} = \text{Keccak-256}(\text{lowercase}(\text{email}))$ so the blockchain does not leak student emails publicly.
+
+% -------------------------------------------------------------------------
+\subsection{Math 2: Deterministic HD Wallet Derivation (\texttt{BIP-32 / BIP-44})}
+
+In \texttt{src/lib/wallets.ts}, VeriLedger generates all 20 local Ethereum accounts from a single seed phrase (\texttt{"test test ... junk"}) using the standard Ethereum BIP-44 derivation path:
+\[
+  \text{Path}(i) = \texttt{m/44'/60'/0'/0/}i, \qquad i \in \{0, 1, 2, \dots, 19\}
+\]
+Here $44'$ is the BIP-44 standard, $60'$ is Ethereum's coin type, and $i$ is the account index ($i=0$ for Governance Admin, $i=1$ for Aurelia Institute, $i=2$ for Crestwood University). From each derived 256-bit private key $k_i \in \{1, \dots, n-1\}$, the public key and 20-byte Ethereum address are computed using elliptic curve multiplication over \texttt{secp256k1} ($y^2 \equiv x^3 + 7 \pmod p$):
+\[
+  P_i = k_i \cdot G = (P_x, P_y), \qquad \text{Address}_i = \text{Last 20 bytes}\big(\text{Keccak-256}(P_x \,\|\, P_y)\big)
+\]
+where $G$ is the fixed public generator point on \texttt{secp256k1} and $P_x \| P_y$ is the 64-byte concatenation of coordinates. Going from $k_i \to P_i$ takes microseconds; reversing $P_i \to k_i$ (the Elliptic Curve Discrete Logarithm Problem) is infeasible.
+
+% -------------------------------------------------------------------------
+\subsection{Math 3: Digital Signatures (\texttt{ECDSA}) — How Universities Sign Without Sharing Keys}
+
+Whenever a university calls \texttt{issueCertificate()} or \texttt{revokeCertificate()}, \texttt{ethers} signs the transaction using \textbf{ECDSA} (Elliptic Curve Digital Signature Algorithm) over \texttt{secp256k1} (curve order $n \approx 1.158 \times 10^{77}$).
+
+\begin{itemize}
+  \item \textbf{Signing (University Wallet):}
+    \begin{enumerate}
+      \item Hash the transaction payload: $z = \text{Keccak-256}(\text{txData}) \bmod n$.
+      \item Pick a fresh secret nonce $k_{\text{nonce}} \in \{1,\dots,n-1\}$ and compute curve point $R = k_{\text{nonce}} \cdot G = (x_R, y_R)$.
+      \item Set $r = x_R \bmod n$ and compute:
+      \[
+        s = k_{\text{nonce}}^{-1} (z + r \cdot k_{\text{priv}}) \bmod n
+      \]
+      The signature broadcast to Hardhat is $(r, s, v)$—note $k_{\text{priv}}$ is never sent!
+    \end{enumerate}
+  \item \textbf{Verification (Ethereum Node / EVM \texttt{ecrecover}):}
+    Compute $u_1 = z \cdot s^{-1} \bmod n$ and $u_2 = r \cdot s^{-1} \bmod n$, then evaluate $R' = u_1 \cdot G + u_2 \cdot P_{\text{pub}}$. Why does $R'$ equal the original $R$?
+    \[
+      R' = u_1 G + u_2 P_{\text{pub}} = z s^{-1} G + r s^{-1} (k_{\text{priv}} G) = s^{-1}(z + r k_{\text{priv}}) G
+    \]
+    Since $s = k_{\text{nonce}}^{-1}(z + r k_{\text{priv}}) \pmod n$, we have $s^{-1}(z + r k_{\text{priv}}) \equiv k_{\text{nonce}} \pmod n$, so:
+    \[
+      R' = k_{\text{nonce}} \cdot G = R \implies x_{R'} \equiv r \pmod n
+    \]
+    From $(r, s, v)$ and $z$, the EVM recovers the exact public address $\text{msg.sender}$ and checks \texttt{universities[msg.sender].authorized}.
+\end{itemize}
+
+\textbf{Worked Calculation 3 — Verifying the ECDSA Scalar Proof with Small Numbers (Teaching Example):}
+Let prime modulus $q = 23$, university secret key $k_{\text{priv}} = 7$, transaction hash $z = 9$, signing nonce $k_{\text{nonce}} = 5$, and $r = 11$.
+\begin{enumerate}
+  \item \textbf{Compute $s$:} First find $5^{-1} \bmod 23$. Since $5 \times 14 = 70 = 3(23) + 1 \equiv 1 \pmod{23}$, $5^{-1} \equiv 14$.
+  \[
+    s = 14 \cdot (9 + 11 \times 7) \bmod 23 = 14 \cdot 86 \bmod 23 = 14 \cdot 17 \bmod 23 = 238 \bmod 23 = \mathbf{8}
+  \]
+  (Check: $23 \times 10 = 230$, remainder $8$.)
+  \item \textbf{Verifier computes $u_1, u_2$:} First find $s^{-1} = 8^{-1} \bmod 23$. Since $8 \times 3 = 24 \equiv 1 \pmod{23}$, $s^{-1} \equiv 3$.
+  \[
+    u_1 = (9 \times 3) \bmod 23 = 27 \bmod 23 = \mathbf{4}, \qquad u_2 = (11 \times 3) \bmod 23 = 33 \bmod 23 = \mathbf{10}
+  \]
+  \item \textbf{Check scalar recovery ($u_1 + u_2 \cdot k_{\text{priv}} \bmod 23$):}
+  \[
+    u_1 + u_2 \cdot k_{\text{priv}} = 4 + (10 \times 7) = 74 = 3(23) + 5 \equiv \mathbf{5} \pmod{23}
+  \]
+  \item \textbf{Meaning:} The verifier recovers the exact nonce multiplier $5 = k_{\text{nonce}}$, proving the signature could only come from the holder of $k_{\text{priv}} = 7$ without ever seeing $7$!
+\end{enumerate}
+
+% -------------------------------------------------------------------------
+\subsection{Math 4: QR Code Error Correction \& Payload Size}
+
+In \texttt{src/lib/pdf.ts}, \texttt{generateQrPngBuffer()} encodes the verification URL:
+\[
+  \text{Payload} = \texttt{http://localhost:3000/verify?id=CERT-2026-AIT-0001}
+\]
+Its length is $L = 50$ ASCII characters. With \texttt{errorCorrectionLevel: "M"} (Medium), QR codes use \textbf{Reed--Solomon polynomial error correction} over the Galois Field $\text{GF}(2^8)$ so that up to $\approx 15\%$ of damaged or obscured codewords can still be mathematically reconstructed cleanly. When a verifier uploads a PNG/JPG or scans with a webcam, \texttt{jsQR} finds the three corner alignment squares, samples the grid, applies Reed--Solomon decoding, and passes the recovered string to \texttt{extractCertIdFromInput()}.
+
+% -------------------------------------------------------------------------
+\subsection{Math 5: O(1) On-Chain Lookup, Sequential Nonces, and Decision Algebra}
+
+\textbf{1. Why Blockchain Verification Takes Constant $O(1)$ Time:}
+In \texttt{CertificateRegistry.sol}, certificates are stored in two Solidity mappings:
+\begin{lstlisting}[language=Java]
+mapping(string => Certificate) private certificates;  // slot 2
+mapping(bytes32 => string) private hashToCertId;      // slot 3
+\end{lstlisting}
+Unlike scanning a list of $N$ records ($O(N)$), Solidity computes the exact EVM storage slot directly by hashing the key with the mapping's slot number:
+\[
+  \text{StorageSlot}(k) = \text{Keccak-256}(\text{pad32}(k) \,\|\, \text{pad32}(\text{slotIndex}))
+\]
+Reading \texttt{verifyById(certId)} or \texttt{verifyByHash(pdfHash)} takes exactly $O(1)$ constant lookup steps whether the contract holds $3$ certificates or $10{,}000{,}000$.
+
+\textbf{2. Transaction Nonce Ordering (Preventing Double-Spend / Race Failures):}
+Every Ethereum account carries a strictly increasing integer counter $\text{nonce} \in \{0, 1, 2, \dots\}$. Every signed transaction must satisfy $\text{tx.nonce} = \text{nonce}_{\text{current}}$. In \texttt{src/lib/blockchain.ts}, \texttt{withTxQueue()} and \texttt{nextNonce()} query \texttt{getTransactionCount(address, "pending")} sequentially so rapid certificate issuance never triggers a \texttt{Nonce too low} collision.
+
+\textbf{3. Exact Verification Decision Algebra (\texttt{verifyByPdfUpload}):}
+Let $f$ be an uploaded PDF file, $H(f) = \text{SHA-256}(f)$, $M_{\text{hash}}$ be the set of registered on-chain PDF hashes, $M_{\text{id}}$ be the set of registered Certificate IDs, $\text{claimedId}(f)$ be the ID extracted from PDF metadata/text/filename, $\text{revoked}(c)$ be the on-chain revocation flag, and $\text{auth}(u)$ be the issuer's authorization flag. VeriLedger outputs:
+\[
+\text{Verdict}(f) =
+\begin{cases}
+  \texttt{REVOKED}   & \text{if } H(f) \in M_{\text{hash}} \;\land\; \text{revoked}(c) = \text{true} \\
+  \texttt{VALID}     & \text{if } H(f) \in M_{\text{hash}} \;\land\; \text{revoked}(c) = \text{false} \;\land\; \text{auth}(u) = \text{true} \\
+  \texttt{TAMPERED}  & \text{if } H(f) \notin M_{\text{hash}} \;\land\; \text{claimedId}(f) \in M_{\text{id}} \\
+  \texttt{NOT\_FOUND} & \text{otherwise}
+\end{cases}
+\]
+
+\textbf{4. Multi-Sig Governance Threshold Math ($M$-of-$N$ Authorizer Defense):}
+When upgrading \texttt{owner} from $1$ key to an $M$-of-$N$ consortium multi-sig (e.g., $N = 5$ independent institutions, threshold $M = 3$):
+\begin{itemize}
+  \item \textbf{Safety against rogue admins:} Any $1$ or $2$ malicious authorizers have $0$ power to approve a fake university ($2 < 3$). An attacker must compromise at least $M = 3$ independent institutions simultaneously.
+  \item \textbf{Liveness (availability):} Even if $N - M = 2$ institutions are offline during maintenance, the remaining $3$ honest signers can still approve legitimate universities (there are $\binom{5}{3} = \frac{5!}{3!\,2!} = 10$ valid 3-member quorums).
+\end{itemize}
+
+\begin{calloutbox}[ValidBg]{ValidGreen}{Summary Takeaway}
+Every guarantee in VeriLedger rests on verifiable math rather than manual trust: \textbf{SHA-256} catches even a single edited byte in a PDF ($2^{128}$ collision security), \textbf{ECDSA + BIP-44} binds every issuance to an admin-approved university wallet, \textbf{O(1) Solidity mappings} make verification instant at any scale, and \textbf{multi-sig governance + timelocks + on-chain revocation} protect the registry against both malicious registrars and malicious authorizers.
+\end{calloutbox}
+
+\end{document}

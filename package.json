@@ -1,0 +1,44 @@
+{
+  "name": "veriledger-cert-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Decentralized Academic Certificate Verification System powered by Next.js, Hardhat, and Solidity",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "chain": "CI=true hardhat node",
+    "compile": "CI=true hardhat compile",
+    "test:contract": "CI=true TS_NODE_COMPILER_OPTIONS='{\"module\":\"commonjs\",\"moduleResolution\":\"node\"}' hardhat test",
+    "demo": "node scripts/run-demo.mjs"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "ethers": "^6.17.0",
+    "jose": "^6.3.0",
+    "jsqr": "^1.4.0",
+    "lucide-react": "^0.511.0",
+    "next": "^15.5.29",
+    "pdf-lib": "^1.17.1",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/chai": "^4.3.20",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^26.6.11",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.0",
+    "hardhat": "^2.30.0",
+    "postcss": "^8.5.34",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.8.3"
+  }
+}

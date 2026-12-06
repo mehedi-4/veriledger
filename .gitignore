@@ -1,0 +1,42 @@
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# next.js & typescript build cache
+/.next/
+/out/
+/build
+next-env.d.ts
+tsconfig.tsbuildinfo
+
+# hardhat compiled artifacts & cache (rebuilt automatically by npm run demo)
+/cache
+/artifacts
+/typechain-types
+
+# local demo runtime, sqlite database & generated PDFs
+/data
+/.blockchain
+/.impeccable/
+
+# test & coverage outputs
+/coverage
+
+# LaTeX intermediate files (keep .tex source and compiled PDF guide)
+*.aux
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+
+# env, logs & OS metadata
+.env*
+!.env.example
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.DS_Store
+Thumbs.db
